@@ -5,7 +5,6 @@ import St from 'gi://St';
 
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
-import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 import * as QuickSettings from 'resource:///org/gnome/shell/ui/quickSettings.js';
 
 const BUS_NAME = 'org.contextscroll.Pointer';
@@ -58,7 +57,9 @@ export default class ContextScrollPointerExtension extends Extension {
     enable() {
         [this._x, this._y] = global.get_pointer();
         this._cursorTracker = global.backend.get_cursor_tracker();
-        this._seat = Clutter.get_default_backend().get_default_seat();
+        const backend = global.stage.context?.get_backend?.()
+            ?? Clutter.get_default_backend?.();
+        this._seat = backend?.get_default_seat() ?? null;
         this._indicatorActive = false;
         this._cursorOffsetX = 0;
         this._cursorOffsetY = 0;
@@ -100,10 +101,11 @@ export default class ContextScrollPointerExtension extends Extension {
             null,
             null
         );
-        this._pointerWatcher = getPointerWatcher();
-        this._watch = this._pointerWatcher.addWatch(
-            SAMPLE_MILLISECONDS,
-            (x, y) => this._update(x, y)
+        this._lastPointerEmitUs = 0;
+        this._pointerUpdateId = 0;
+        this._pointerPositionId = this._cursorTracker.connect(
+            'position-invalidated',
+            () => this._schedulePointerUpdate()
         );
         this._settings = this.getSettings();
         this._directionSettingsId = this._settings.connect(
@@ -146,11 +148,16 @@ export default class ContextScrollPointerExtension extends Extension {
         this._cursorIcon = null;
         this._neutralCursor = null;
         this._directionCursor = null;
+        if (this._pointerPositionId) {
+            this._cursorTracker?.disconnect(this._pointerPositionId);
+            this._pointerPositionId = 0;
+        }
+        if (this._pointerUpdateId) {
+            GLib.source_remove(this._pointerUpdateId);
+            this._pointerUpdateId = 0;
+        }
         this._cursorTracker = null;
         this._seat = null;
-        this._watch?.remove();
-        this._watch = null;
-        this._pointerWatcher = null;
         if (this._nameId) {
             Gio.DBus.session.unown_name(this._nameId);
             this._nameId = 0;
@@ -400,6 +407,33 @@ export default class ContextScrollPointerExtension extends Extension {
             window.get_pid(),
             window.get_title() ?? '',
         ];
+    }
+
+    _schedulePointerUpdate() {
+        if (this._pointerUpdateId)
+            return;
+        const elapsedMs =
+            (GLib.get_monotonic_time() - this._lastPointerEmitUs) / 1000;
+        const remainingMs = Math.ceil(SAMPLE_MILLISECONDS - elapsedMs);
+        if (remainingMs <= 0) {
+            this._emitCurrentPointer();
+            return;
+        }
+        this._pointerUpdateId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            remainingMs,
+            () => {
+                this._pointerUpdateId = 0;
+                this._emitCurrentPointer();
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _emitCurrentPointer() {
+        this._lastPointerEmitUs = GLib.get_monotonic_time();
+        const [x, y] = global.get_pointer();
+        this._update(x, y);
     }
 
     _update(x, y) {

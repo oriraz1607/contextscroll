@@ -22,6 +22,15 @@ if grep -Eq '\?\.[A-Za-z_$][A-Za-z0-9_$]*[[:space:]]*=' \
     echo "GJS does not support assignment through optional chaining." >&2
     exit 1
 fi
+if grep -Fq 'pointerWatcher.js' gnome-extension/*.js; then
+    echo "pointerWatcher.js was removed in GNOME Shell 51." >&2
+    exit 1
+fi
+if grep -Fq 'Clutter.get_default_backend()' gnome-extension/*.js; then
+    echo "Unguarded Clutter.get_default_backend() fails on GNOME Shell 51." >&2
+    exit 1
+fi
+grep -Fq '"51"' gnome-extension/metadata.json
 
 for script in scripts/*.sh; do
     bash -n "$script"

@@ -4,7 +4,7 @@
 %global __os_install_post %{nil}
 
 Name:           contextscroll
-Version:        0.6.1
+Version:        0.6.2
 Release:        1%{?dist}
 Summary:        Context-aware middle-click autoscrolling for Linux
 License:        MIT
@@ -126,6 +126,9 @@ fi
 /usr/share/gnome-shell/extensions/contextscroll-pointer@contextscroll/schemas/gschemas.compiled
 
 %changelog
+* Tue Dec 08 2026 oriraz1607 <153127309+oriraz1607@users.noreply.github.com> - 0.6.2-1
+- Add GNOME Shell 51 compatibility to the pointer bridge extension.
+
 * Thu Sep 24 2026 oriraz1607 <153127309+oriraz1607@users.noreply.github.com> - 0.6.1-1
 - Install GNOME cursor SVGs at the extension-root paths used at runtime.
 
